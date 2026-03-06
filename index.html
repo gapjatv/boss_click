@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>갑자TV 메인 관제탑</title>
+    <style>
+        /* 5. 보스 사진 기본 크기 65px -> 75px로 확대 */
+        :root {
+            --boss-size: 75px;
+        }
+
+        /* =========================================
+           1. 메인 첫 화면 (관제탑 / 대시보드) 기본 스타일
+           ========================================= */
+        body {
+            background-color: #111; /* 관제탑 기본 배경: 검은색 */
+            margin: 0;
+            padding: 20px;
+            font-family: sans-serif;
+            color: white;
+            overflow: auto; 
+        }
+
+        /* 조작 버튼 영역 (관제탑에서만 보임) */
+        #controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 25px;
+            align-items: center;
+            background-color: rgba(255, 255, 255, 0.05);
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        button {
+            padding: 10px 15px;
+            font-size: 13px;
+            font-weight: bold;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.8; }
+        
+        #resetBtn { background-color: #ff4757; }      
+        #resetStatsBtn { background-color: #ffa502; } 
+        #obs10Btn { background-color: #2ed573; }      
+        #obs4vBtn { background-color: #3742fa; }      
+        #obs4hBtn { background-color: #9c88ff; }      
+
+        /* 크기 조절 슬라이더 */
+        #sizeControlWrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: rgba(0,0,0,0.6);
+            padding: 5px 15px;
+            border-radius: 5px;
+            margin-left: auto; 
+        }
+        #sizeControlWrapper label {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #f1c40f;
+        }
+        #sizeSlider { cursor: pointer; }
+
+        /* 관제탑 보스 컨테이너 */
+        .boss-container {
+            display: flex;
+            flex-direction: row; 
+            flex-wrap: wrap; 
+            max-width: 650px; 
+            gap: 20px;
+            justify-content: flex-start;
+        }
+
+        .boss-wrapper {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* 관제탑 보스 이미지 (기본 고정 크기) */
+        .boss-img {
+            width: 85px; 
+            height: 85px;
+            object-fit: cover;
+            border-radius: 50%;
+            cursor: pointer;
+            filter: grayscale(100%);
+            border: 2px solid transparent; 
+            background-color: transparent; 
+            transition: all 0.2s ease-in-out; 
+        }
+
+        .boss-img.active {
+            filter: grayscale(0%);
+            border-color: #fff; 
+            transform: scale(1.1); 
+            box-shadow: 0 0 15px 5px rgba(255, 215, 0, 0.6);
+            background-color: #000; 
+            z-index: 5; 
+        }
+
+        /* 관제탑 통계 뱃지 */
+        .stat-badge {
+            display: flex; justify-content: center; align-items: center;
+            position: absolute; top: -5px; right: -5px;
+            background-color: #ff4757; color: white; border-radius: 50%;
+            width: 24px; height: 24px; font-size: 13px; font-weight: bold;
+            z-index: 10; box-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        /* 관제탑 보스 이름 */
+        .boss-label {
+            display: block; font-size: 13px; margin-top: 8px; font-weight: bold;
+        }
+
+
+        /* =========================================
+           2. OBS 크로마키 모드 공통 스타일 (새 창으로 열렸을 때)
+           ========================================= */
+        body.obs-mode {
+            background-color: #00FF00; 
+            padding: 0; 
+            margin: 0;
+            overflow: hidden; 
+            display: flex;
+            justify-content: center; /* 3. 화면 가로 중앙 정렬 */
+            align-items: center;     /* 3. 화면 세로 중앙 정렬 */
+            height: 100vh;           /* 창 높이 전체 사용 */
+        }
+        
+        body.obs-mode #controls { display: none !important; } 
+        body.obs-mode .boss-label { display: none !important; } 
+        
+        /* 2. 크로마키 창에서는 통계 뱃지를 아예 안 보이게 숨김 */
+        body.obs-mode .stat-badge { display: none !important; }
+
+        body.obs-mode .boss-container {
+            gap: 6px; 
+            height: auto;
+            width: auto;
+            /* 여긴 flex-direction을 아래 개별 창에서 제어합니다 */
+        }
+        
+        body.obs-mode .boss-wrapper { margin-bottom: 0; }
+        
+        /* OBS 전용 보스 이미지 스타일 */
+        body.obs-mode .boss-img {
+            width: var(--boss-size);  
+            height: var(--boss-size);
+            background-color: #808080; /* 비활성화 시 회색 배경 */
+        }
+        
+        body.obs-mode .boss-img.active {
+            background-color: #000; 
+            /* 1. 후광 범위(퍼짐)를 12px -> 4px로 줄여 다른 사진 침범 방지! */
+            box-shadow: 0 0 10px 4px rgba(255, 215, 0, 1);
+            border: 2px solid #fff;
+        }
+
+        /* =========================================
+           3. 개별 OBS 창 레이아웃 설정
+           ========================================= */
+        /* [10마리 창] */
+        body.obs-10 .boss-container {
+            flex-direction: column; /* 3. 아래에서부터가 아닌 위에서 아래로 중앙 배열 */
+        }
+        body.obs-10 .boss-wrapper:nth-child(n+11) { display: none !important; } 
+
+        /* [4마리 창 - 세로형] */
+        body.obs-4-v .boss-container {
+            flex-direction: column; /* 3. 세로 중앙 배열 */
+        }
+        body.obs-4-v .boss-wrapper:nth-child(-n+10) { display: none !important; } 
+
+        /* [4마리 창 - 가로형] */
+        body.obs-4-h .boss-container {
+            flex-direction: row; /* 가로 중앙 배열 */
+        }
+        body.obs-4-h .boss-wrapper:nth-child(-n+10) { display: none !important; }
+
+    </style>
+</head>
+<body>
+
+    <div id="controls">
+        <button id="resetBtn">게임 초기화 (보스 끄기)</button>
+        <button id="resetStatsBtn">누적 통계 0으로 리셋</button>
+        
+        <button id="obs10Btn">OBS 10마리 창 ↗</button>
+        <button id="obs4vBtn">OBS 4마리(세로) 창 ↗</button>
+        <button id="obs4hBtn">OBS 4마리(가로) 창 ↗</button>
+
+        <div id="sizeControlWrapper">
+            <label>OBS 보스 크기 조절</label>
+            <input type="range" id="sizeSlider" min="40" max="120" value="75">
+        </div>
+    </div>
+
+    <div class="boss-container">
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EA%B3%A0%EA%B8%B0%EC%8A%AC%EB%9D%BC%EC%9E%84.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">고기슬라임</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EA%B7%B8%EB%9F%B0%ED%8A%B8.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">그런트</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EC%9B%9C.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">윔</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EC%BD%9C%EB%94%94%EC%8A%A4%ED%8A%B8.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">콜디스트</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EB%B3%B4%ED%98%B8%EB%A7%89%EB%A1%9C%EB%B4%87.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">보호막로봇</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EB%83%A5%EC%88%A0%EC%82%AC.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">냥법사</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EB%8B%A5%ED%84%B0.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">닥터</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EC%83%A4%EB%A8%BC.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">샤먼</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EB%A9%94%EC%A7%80%EC%85%98.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">매지션</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EC%82%AC%EC%8B%A0.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">사신</div>
+        </div>
+
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EB%B0%98%ED%8C%8C%EC%9D%B4%EC%96%B4.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">반파이어</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EB%82%98%ED%95%98%ED%88%AC.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">나하투</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%EB%B8%94%EB%9E%91%EC%B9%B4.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">블랑카</div>
+        </div>
+        <div class="boss-wrapper">
+            <img src="https://github.com/gapjatv/boss-img/blob/main/%ED%9E%88%EB%93%A0.png?raw=true" class="boss-img">
+            <div class="stat-badge">0</div><div class="boss-label">히든보스</div>
+        </div>
+    </div>
+
+    <script>
+        const bosses = document.querySelectorAll('.boss-img');
+        const statBadges = document.querySelectorAll('.stat-badge');
+        
+        // 버튼 및 슬라이더
+        const resetBtn = document.getElementById('resetBtn');
+        const resetStatsBtn = document.getElementById('resetStatsBtn');
+        const obs10Btn = document.getElementById('obs10Btn');
+        const obs4vBtn = document.getElementById('obs4vBtn');
+        const obs4hBtn = document.getElementById('obs4hBtn');
+        const sizeSlider = document.getElementById('sizeSlider');
+
+        // URL 분석을 통해 현재 열린 창이 무슨 모드인지 파악
+        const urlParams = new URLSearchParams(window.location.search);
+        const mode = urlParams.get('mode');
+
+        if (mode === 'obs_10') {
+            document.body.classList.add('obs-mode', 'obs-10');
+            document.title = "OBS 10마리 창";
+        } else if (mode === 'obs_4_v') {
+            document.body.classList.add('obs-mode', 'obs-4-v');
+            document.title = "OBS 4마리 창 (세로)";
+        } else if (mode === 'obs_4_h') {
+            document.body.classList.add('obs-mode', 'obs-4-h');
+            document.title = "OBS 4마리 창 (가로)";
+        } else {
+            // mode 값이 없으면 무조건 '메인 관제탑'으로 인식!
+            document.title = "갑자TV 메인 관제탑";
+        }
+
+        /* ------------------------------------------------
+           크기 조절 및 동기화
+           ------------------------------------------------ */
+        function updateBossSize(size) {
+            document.documentElement.style.setProperty('--boss-size', size + 'px');
+            if(sizeSlider) sizeSlider.value = size;
+        }
+
+        // 5. 불러올 기본값도 75로 맞춤
+        const savedSize = localStorage.getItem('bossSize') || '75';
+        updateBossSize(savedSize);
+
+        if (sizeSlider) {
+            sizeSlider.addEventListener('input', function() {
+                updateBossSize(this.value);
+                localStorage.setItem('bossSize', this.value);
+            });
+        }
+
+        /* ------------------------------------------------
+           데이터 불러오기 및 저장 로직 (상태 + 통계)
+           ------------------------------------------------ */
+        function loadState() {
+            const savedState = JSON.parse(localStorage.getItem('bossState') || '[]');
+            bosses.forEach((img, index) => {
+                if (savedState[index]) img.classList.add('active');
+                else img.classList.remove('active');
+            });
+        }
+
+        function loadStats() {
+            const savedStats = JSON.parse(localStorage.getItem('bossStats') || '[0,0,0,0,0,0,0,0,0,0,0,0,0,0]');
+            statBadges.forEach((badge, index) => {
+                badge.textContent = savedStats[index]; 
+            });
+            return savedStats;
+        }
+
+        function saveState() {
+            const currentState = Array.from(bosses).map(img => img.classList.contains('active'));
+            localStorage.setItem('bossState', JSON.stringify(currentState));
+        }
+
+        function saveStats(statsArray) {
+            localStorage.setItem('bossStats', JSON.stringify(statsArray));
+            loadStats(); 
+        }
+
+        loadState();
+        let currentStats = loadStats();
+
+        /* ------------------------------------------------
+           클릭 이벤트 및 버튼 기능
+           ------------------------------------------------ */
+        
+        // 보스 사진 클릭 시
+        bosses.forEach((img, index) => {
+            img.addEventListener('click', function() {
+                const isActive = this.classList.contains('active');
+                
+                if (!isActive) {
+                    currentStats[index]++;
+                    saveStats(currentStats);
+                }
+                this.classList.toggle('active');
+                saveState(); 
+            });
+        });
+
+        // 초기화 버튼들 (관제탑에만 존재)
+        if(resetBtn) {
+            resetBtn.addEventListener('click', () => {
+                bosses.forEach(img => img.classList.remove('active'));
+                saveState();
+            });
+        }
+
+        if(resetStatsBtn) {
+            resetStatsBtn.addEventListener('click', () => {
+                if (confirm('오늘의 누적 통계를 0으로 완전히 초기화하시겠습니까?')) {
+                    currentStats = [0,0,0,0,0,0,0,0,0,0,0,0,0,0]; 
+                    saveStats(currentStats);
+                }
+            });
+        }
+
+        // 창 띄우기 버튼들
+        const baseUrl = window.location.href.split('?')[0];
+
+        if(obs10Btn) {
+            obs10Btn.addEventListener('click', () => {
+                // 4. 세로 10개에 얼추 맞는 아담한 창 (너무 크지 않게)
+                window.open(baseUrl + "?mode=obs_10", "OBS_10", "width=120,height=850");
+            });
+        }
+        if(obs4vBtn) {
+            obs4vBtn.addEventListener('click', () => {
+                // 4. 세로 4개에 얼추 맞는 아담한 창
+                window.open(baseUrl + "?mode=obs_4_v", "OBS_4_V", "width=120,height=360");
+            });
+        }
+        if(obs4hBtn) {
+            obs4hBtn.addEventListener('click', () => {
+                // 4. 가로 4개에 얼추 맞는 아담한 창
+                window.open(baseUrl + "?mode=obs_4_h", "OBS_4_H", "width=360,height=120");
+            });
+        }
+
+        // 모든 창들이 실시간으로 대화하는 코드
+        window.addEventListener('storage', function(e) {
+            if (e.key === 'bossState') loadState();
+            if (e.key === 'bossStats') currentStats = loadStats();
+            if (e.key === 'bossSize') updateBossSize(e.newValue);
+        });
+    </script>
+</body>
+</html>
